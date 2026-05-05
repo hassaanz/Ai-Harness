@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  # SpacetimeDB Server for Development
+  spacetimedb-dev:
+    image: clockworklabs/spacetimedb:latest
+    container_name: ai-harness-spacetimedb-dev
+    ports:
+      - "3000:3000"
+    environment:
+      - SPACETIMEDB_LOG_LEVEL=debug
+      - SPACETIMEDB_LISTEN_ADDR=0.0.0.0:3000
+    volumes:
+      - spacetimedb-dev-data:/var/lib/spacetimedb
+    networks:
+      - ai-harness-dev-network
+    restart: unless-stopped
+
+  # AI Harness App (Development with hot reload)
+  app-dev:
+    image: node:22-alpine
+    container_name: ai-harness-app-dev
+    working_dir: /app
+    ports:
+      - "3001:3000"
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - HOST=0.0.0.0
+      - SESSION_PASSWORD=${SESSION_PASSWORD:-dev-password-change-in-production}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - SPACETIMEDB_HOST=ws://spacetimedb-dev:3000
+      - SPACETIMEDB_DB_NAME=ai-harness
+    volumes:
+      - .:/app
+      - /app/node_modules
+    command: >
+      sh -c "
+        npm install &&
+        echo 'Publishing SpacetimeDB module...' &&
+        cd spacetimedb &&
+        npx spacetime publish --server spacetimedb-dev:3000 ai-harness 2>/dev/null || echo 'Module already published or will be created' &&
+        cd .. &&
+        echo 'Starting development server...' &&
+        npm run dev
+      "
+    depends_on:
+      - spacetimedb-dev
+    networks:
+      - ai-harness-dev-network
+    stdin_open: true
+    tty: true
+
+volumes:
+  spacetimedb-dev-data:
+    driver: local
+
+networks:
+  ai-harness-dev-network:
+    driver: bridge

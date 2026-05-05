@@ -1,0 +1,69 @@
+version: '3.8'
+
+services:
+  # SpacetimeDB Server
+  spacetimedb:
+    image: clockworklabs/spacetimedb:latest
+    container_name: ai-harness-spacetimedb
+    ports:
+      - "3000:3000"
+    environment:
+      - SPACETIMEDB_LOG_LEVEL=info
+      - SPACETIMEDB_LISTEN_ADDR=0.0.0.0:3000
+    volumes:
+      - spacetimedb-data:/var/lib/spacetimedb
+    healthcheck:
+      test: ["CMD", "spacetime", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ai-harness-network
+    restart: unless-stopped
+
+  # AI Harness Application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ai-harness-app
+    ports:
+      - "3001:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOST=0.0.0.0
+      - SESSION_PASSWORD=${SESSION_PASSWORD:-change-this-to-a-secure-32-character-password}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - SPACETIMEDB_HOST=ws://spacetimedb:3000
+      - SPACETIMEDB_DB_NAME=ai-harness
+    depends_on:
+      spacetimedb:
+        condition: service_healthy
+    networks:
+      - ai-harness-network
+    restart: unless-stopped
+    # Mount for development (optional)
+    # volumes:
+    #   - ./src:/app/src:ro
+
+  # Optional: SpacetimeDB Standalone for standalone use
+  # Uncomment if you want to run SpacetimeDB separately
+  # spacetimedb-standalone:
+  #   image: clockworklabs/spacetimedb:latest
+  #   container_name: ai-harness-stdb-standalone
+  #   ports:
+  #     - "3000:3000"
+  #   volumes:
+  #     - spacetimedb-data:/var/lib/spacetimedb
+  #   networks:
+  #     - ai-harness-network
+
+volumes:
+  spacetimedb-data:
+    driver: local
+
+networks:
+  ai-harness-network:
+    driver: bridge
